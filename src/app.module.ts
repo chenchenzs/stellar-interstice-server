@@ -8,10 +8,14 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { LoggerMiddleware } from './common/middleware/logger.middleware.js';
 import { AllExceptionsFilter } from './common/filters/exceptions.filter.js';
 import { AuthGuard } from './common/guards/auth.guard.js';
+import { DatabaseModule } from './modules/database/database.module.js';
+import { RedisModule } from './modules/redis/redis.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    DatabaseModule,
+    RedisModule,
     UsersModule,
     AuthModule
   ],
@@ -22,10 +26,10 @@ import { AuthGuard } from './common/guards/auth.guard.js';
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,
     },
-    {
-      provide: APP_GUARD,
-      useClass: AuthGuard,
-    },
+    // {
+    //   provide: APP_GUARD,
+    //   useClass: AuthGuard,
+    // },
   ],
 })
 export class AppModule implements NestModule {

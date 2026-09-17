@@ -22,10 +22,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ? exception.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    const message =
-      exception instanceof HttpException
-        ? exception.message
-        : '服务器内部错误';
+    let message: string | string[];
+    if (exception instanceof HttpException) {
+      const res = exception.getResponse();
+      if (typeof res === 'object' && res !== null && 'message' in res) {
+        message = (res as { message: string | string[] }).message;
+      } else {
+        message = exception.message;
+      }
+    } else {
+      message = '服务器内部错误';
+    }
 
     this.logger.error(
       `${req.method} ${req.originalUrl} -> ${status}`,
