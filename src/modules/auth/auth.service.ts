@@ -1,7 +1,10 @@
-import { ConflictException, Injectable } from '@nestjs/common';
-import { hash } from 'bcryptjs';
+import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { compare, hash } from 'bcryptjs';
 import { DatabaseService } from '../database/database.service.js';
 import { LoginDto, RegisterDto } from './auth.dto.js';
+import { REDIS_CLIENT } from '../redis/redis.constants.js';
+import { Redis } from 'ioredis';
+import { randomBytes } from 'node:crypto';
 
 export interface UserRow {
   // BIGINT 在 pg 里默认以字符串返回，写成 number 会与运行时不符
@@ -14,7 +17,10 @@ export interface UserRow {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) { }
 
   async register(dto: RegisterDto) {
     // ① 查重
@@ -39,7 +45,7 @@ export class AuthService {
         [dto.username, passwordHash, dto.email ?? null],
       );
       console.log('created~~', created);
-      
+
       // ④ 只返回可对外暴露的字段
       return created.rows[0];
     } catch (err) {
@@ -53,10 +59,39 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    console.log('logininnner~~', dto);
-    return 'hello login'
-    // 1. 查重 -> 不存在就 throw new NotFoundException('用户名不存在')
-    // 2. 对比密码
-    // 3. 返回 { id, username }
-   }
+    // ① 查用户（password_hash 必须查出来给 compare 用，但绝不会返回给前端）
+    const found = await this.db.query<UserRow>(
+      'SELECT id, username, password_hash, role, is_active FROM users WHERE username = $1',
+      [dto.username],
+    );
+    const user = found.rows[0];
+    // ② 用户不存在 / 被禁用 / 密码错误 → 统一 401 
+    if (!user || !user.is_active) {
+      throw new UnauthorizedException('用户名或密码错误');
+    }
+    const passwordOk = await compare(dto.password, user.password_hash);
+    if (!passwordOk) {
+      throw new UnauthorizedException('用户名或密码错误');
+    }
+    // ③ 单登录前，把这个登录前，把这个用户的旧会话删掉
+    const oldToken = await this.redis.get(`user:token: ${user.id} `);
+    if (oldToken) {
+      await this.redis.del(`sess: ${oldToken} `);
+    }
+
+    // ④ 生成 opaque token，会话写入 Redis，7 天自动过期 
+    const ttl = 7 * 24 * 60 * 60; // 秒 
+    const token = randomBytes(32).toString('hex');
+    await this.redis.set(`user:token: ${user.id}`, token, 'EX', ttl);
+    await this.redis.set(
+      `sess: ${token}`,
+      JSON.stringify({ userId: user.id, username: user.username, role: user.role }),
+      'EX',
+      ttl,
+    );
+    // ⑤ 返回 token + 用户信息 
+    return {
+      token, user: { id: user.id, username: user.username, role: user.role },
+    };
+  }
 }

@@ -19,8 +19,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto) {
-    console.log('login~~', dto);
-    const data = await this.authService.login(dto);  // { token, user }
+    const data = await this.authService.login(dto);  
     return { code: 200, data };
   }
 }
