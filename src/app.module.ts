@@ -1,5 +1,5 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -10,6 +10,7 @@ import { AllExceptionsFilter } from './common/filters/exceptions.filter.js';
 import { AuthGuard } from './common/guards/auth.guard.js';
 import { DatabaseModule } from './modules/database/database.module.js';
 import { RedisModule } from './modules/redis/redis.module.js';
+import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 
 @Module({
   imports: [
@@ -26,10 +27,14 @@ import { RedisModule } from './modules/redis/redis.module.js';
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,
     },
-    // {
-    //   provide: APP_GUARD,
-    //   useClass: AuthGuard,
-    // },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: TransformInterceptor,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: AuthGuard,
+    },
   ],
 })
 export class AppModule implements NestModule {

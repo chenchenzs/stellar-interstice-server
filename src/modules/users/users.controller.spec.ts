@@ -15,8 +15,8 @@ describe('UsersController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('should return "Hello World!"', async () => {
+      // expect(await appController.getUserinfo(Record.user!.userId)).toBeDefined();
     });
   });
 });

@@ -1,12 +1,19 @@
-import { Controller, Get } from '@nestjs/common';
-import { UsersService } from './users.service.js';
+import { Body, Controller, Get, Patch, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { UserFullRow, UsersService } from './users.service.js';
+import { UpdatePreferencesDto } from './users.dto.js';
 
-@Controller('users')
+@Controller('userinfo')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  getHello(): string {
-    return this.usersService.getHello();
+  getUserinfo(@Req() req: Request): Promise<UserFullRow> {
+    return this.usersService.getUserinfo(req.user!.userId);
+  }
+
+  @Patch('preferences')
+  updatePreferences(@Req() req: Request, @Body() dto: UpdatePreferencesDto): Promise<UserFullRow> {
+    return this.usersService.updatePreferences(req.user!.userId, dto.preferences);
   }
 }

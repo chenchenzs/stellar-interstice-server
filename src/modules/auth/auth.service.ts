@@ -28,14 +28,12 @@ export class AuthService {
       'SELECT id FROM users WHERE username = $1',
       [dto.username],
     );
-    console.log('existed~~', existed);
-    if (existed.rowCount ?? 0 > 0) {
+    if ((existed.rowCount ?? 0) > 0) {
       throw new ConflictException('用户名已存在');
     }
 
     // ② 哈希密码
     const passwordHash = await hash(dto.password, 10);
-    console.log('passwordHash~~', passwordHash);
     // ③ 写入并取回
     try {
       const created = await this.db.query<Pick<UserRow, 'id' | 'username' | 'role'>>(
@@ -44,8 +42,6 @@ export class AuthService {
          RETURNING id, username, role`,
         [dto.username, passwordHash, dto.email ?? null],
       );
-      console.log('created~~', created);
-
       // ④ 只返回可对外暴露的字段
       return created.rows[0];
     } catch (err) {
@@ -65,7 +61,7 @@ export class AuthService {
       [dto.username],
     );
     const user = found.rows[0];
-    // ② 用户不存在 / 被禁用 / 密码错误 → 统一 401 
+    // ② 用户不存在 / 被禁用 / 密码错误 → 统一 401
     if (!user || !user.is_active) {
       throw new UnauthorizedException('用户名或密码错误');
     }
@@ -73,18 +69,18 @@ export class AuthService {
     if (!passwordOk) {
       throw new UnauthorizedException('用户名或密码错误');
     }
-    // ③ 单登录前，把这个登录前，把这个用户的旧会话删掉
-    const oldToken = await this.redis.get(`user:token: ${user.id} `);
+    // ③ 单点登录：删掉这个用户的旧会话
+    const oldToken = await this.redis.get(`user:token:${user.id}`);
     if (oldToken) {
-      await this.redis.del(`sess: ${oldToken} `);
+      await this.redis.del(`sess:${oldToken}`);
     }
 
     // ④ 生成 opaque token，会话写入 Redis，7 天自动过期 
     const ttl = 7 * 24 * 60 * 60; // 秒 
     const token = randomBytes(32).toString('hex');
-    await this.redis.set(`user:token: ${user.id}`, token, 'EX', ttl);
+    await this.redis.set(`user:token:${user.id}`, token, 'EX', ttl);
     await this.redis.set(
-      `sess: ${token}`,
+      `sess:${token}`,
       JSON.stringify({ userId: user.id, username: user.username, role: user.role }),
       'EX',
       ttl,
@@ -93,5 +89,12 @@ export class AuthService {
     return {
       token, user: { id: user.id, username: user.username, role: user.role },
     };
+  }
+
+  async logout(token: string, userId: string) {
+    // ① 删除会话本体（删完这个 token 立刻失效）
+    await this.redis.del(`sess:${token}`);
+    // ② 删除反向索引
+    await this.redis.del(`user:token:${userId}`);
   }
 }

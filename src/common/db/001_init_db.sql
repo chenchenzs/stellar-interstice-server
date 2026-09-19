@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS users (
 TRUNCATE TABLE users RESTART IDENTITY;
 
 UPDATE users SET role = 'admin' WHERE id = 1;
+
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS preferences JSONB not NULL DEFAULT '{}';
