@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { compare, hash } from 'bcryptjs';
 import { DatabaseService } from '../database/database.service.js';
 import { LoginDto, RegisterDto } from './auth.dto.js';
@@ -15,6 +15,9 @@ export interface UserRow {
   is_active: boolean;
 }
 
+// 临时写死的邀请码；后续换成 invite_codes 表随机生成 + 使用后注销
+const REGISTER_CODE = '88888888';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -22,8 +25,18 @@ export class AuthService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) { }
 
+  // 单独抽成方法：以后换成"查 invite_codes 表 → 校验有效期 → 注销"只改这里
+  private async verifyRegisterCode(code: string): Promise<void> {
+    if (code !== REGISTER_CODE) {
+      throw new ForbiddenException('邀请码无效');
+    }
+  }
+
   async register(dto: RegisterDto) {
-    // ① 查重
+    // ① 先校验邀请码：不通过直接拒绝，后面的查重/哈希一律不执行
+    await this.verifyRegisterCode(dto.registerCode);
+
+    // ② 查重
     const existed = await this.db.query<Pick<UserRow, 'id'>>(
       'SELECT id FROM users WHERE username = $1',
       [dto.username],
@@ -32,9 +45,9 @@ export class AuthService {
       throw new ConflictException('用户名已存在');
     }
 
-    // ② 哈希密码
+    // ③ 哈希密码
     const passwordHash = await hash(dto.password, 10);
-    // ③ 写入并取回
+    // ④ 写入并取回
     try {
       const created = await this.db.query<Pick<UserRow, 'id' | 'username' | 'role'>>(
         `INSERT INTO users (username, password_hash, email)

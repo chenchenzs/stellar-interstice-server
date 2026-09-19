@@ -4,6 +4,11 @@ import { trimString } from '@/common/utils/utils.js';
 
 export class RegisterDto {
     @Transform(trimString)
+    @IsString({ message: '邀请码必须是字符串' })
+    @IsNotEmpty({ message: '邀请码不能为空' })
+    registerCode: string;
+
+    @Transform(trimString)
     @IsString({ message: '用户名必须是字符串' })
     @Length(2, 20, { message: '用户名长度需为 2~20 个字符' })
     @Matches(/^[\p{Script=Han}a-zA-Z0-9_]+$/u, { message: '用户名只能包含中文、字母、数字和下划线' })
