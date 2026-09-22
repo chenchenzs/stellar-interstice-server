@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
+import { IsOptional, IsString, IsInt, IsBoolean, Min, Max } from 'class-validator';
 
 export class AdminUsersQueryDto {
   @IsOptional()
@@ -19,6 +19,11 @@ export class AdminUsersQueryDto {
   @Min(1)
   @Max(500)
   pageSize: number = 10;
+}
+
+export class UpdateUserStatusDto {
+  @IsBoolean()
+  isActive: boolean; // true 启用 / false 禁用
 }
 
 export class AdminUserRow {
