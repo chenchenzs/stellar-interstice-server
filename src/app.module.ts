@@ -11,6 +11,7 @@ import { AuthGuard } from './common/guards/auth.guard.js';
 import { DatabaseModule } from './modules/database/database.module.js';
 import { RedisModule } from './modules/redis/redis.module.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
   imports: [
@@ -18,7 +19,8 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
     DatabaseModule,
     RedisModule,
     UsersModule,
-    AuthModule
+    AuthModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [
