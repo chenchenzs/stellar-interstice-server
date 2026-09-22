@@ -1,11 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Redis } from 'ioredis';
 import { DatabaseService } from '../database/database.service.js';
 import { AdminUsersQueryDto, AdminUserRow } from './admin-users.dto.js';
+import { REDIS_CLIENT } from '../redis/redis.constants.js';
 import { utcToTimestamp } from '@/common/utils/utils.js';
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly db: DatabaseService) { }
+  constructor(
+    private readonly db: DatabaseService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) { }
 
   async users(query: AdminUsersQueryDto) {
     const { username, role, pageNum, pageSize } = query;
@@ -14,6 +19,10 @@ export class AdminUsersService {
     // 构建查询条件
     const conditions: string[] = [];
     const params: any[] = [];
+
+    // 固定排除管理员账号：不允许在用户列表中查看/操作 admin
+    conditions.push('role <> $' + (params.length + 1));
+    params.push('admin');
 
     if (username) {
       conditions.push('username ILIKE $' + (params.length + 1));
@@ -61,6 +70,18 @@ export class AdminUsersService {
 
   // 启用/禁用账号
   async updateStatus(id: string, isActive: boolean) {
+    // 先查目标账号：不存在 → 404；管理员账号 → 403（防止绕过列表直接调接口）
+    const found = await this.db.query<Pick<AdminUserRow, 'id' | 'role'>>(
+      'SELECT id, role FROM users WHERE id = $1',
+      [id],
+    );
+    if (found.rowCount === 0) {
+      throw new NotFoundException('用户不存在');
+    }
+    if (found.rows[0].role === 'admin') {
+      throw new ForbiddenException('不能操作管理员账号');
+    }
+
     const sql = `
       UPDATE users
       SET is_active = $1, updated_at = NOW()
@@ -69,8 +90,13 @@ export class AdminUsersService {
     `;
     const result = await this.db.query<AdminUserRow>(sql, [isActive, id]);
 
-    if (result.rowCount === 0) {
-      throw new NotFoundException('用户不存在');
+    // 禁用时立即踢掉该用户的在线会话，旧 token 随之失效（鉴权守卫只认 Redis 会话）
+    if (!isActive) {
+      const oldToken = await this.redis.get(`user:token:${id}`);
+      if (oldToken) {
+        await this.redis.del(`sess:${oldToken}`);
+      }
+      await this.redis.del(`user:token:${id}`);
     }
 
     const row = result.rows[0];

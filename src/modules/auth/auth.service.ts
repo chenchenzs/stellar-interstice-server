@@ -74,21 +74,25 @@ export class AuthService {
       [dto.username],
     );
     const user = found.rows[0];
-    // ② 用户不存在 / 被禁用 / 密码错误 → 统一 401
-    if (!user || !user.is_active) {
+    // ② 用户不存在 / 密码错误 → 统一 401（不暴露账号是否存在）
+    if (!user) {
       throw new UnauthorizedException('用户名或密码错误');
     }
     const passwordOk = await compare(dto.password, user.password_hash);
     if (!passwordOk) {
       throw new UnauthorizedException('用户名或密码错误');
     }
-    // ③ 单点登录：删掉这个用户的旧会话
+    // ③ 密码正确但账号已被禁用 → 403，给前端明确的可识别信号
+    if (!user.is_active) {
+      throw new ForbiddenException('账号已被禁用，请联系管理员');
+    }
+    // ④ 单点登录：删掉这个用户的旧会话
     const oldToken = await this.redis.get(`user:token:${user.id}`);
     if (oldToken) {
       await this.redis.del(`sess:${oldToken}`);
     }
 
-    // ④ 生成 opaque token，会话写入 Redis，7 天自动过期 
+    // ⑤ 生成 opaque token，会话写入 Redis，7 天自动过期 
     const ttl = 7 * 24 * 60 * 60; // 秒 
     const token = randomBytes(32).toString('hex');
     await this.redis.set(`user:token:${user.id}`, token, 'EX', ttl);
@@ -98,7 +102,7 @@ export class AuthService {
       'EX',
       ttl,
     );
-    // ⑤ 返回 token + 用户信息 
+    // ⑥ 返回 token + 用户信息 
     return {
       token, user: { id: user.id, username: user.username, role: user.role },
     };
