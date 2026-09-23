@@ -1,6 +1,8 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { UploadModule } from './modules/upload/upload.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -12,6 +14,7 @@ import { DatabaseModule } from './modules/database/database.module.js';
 import { RedisModule } from './modules/redis/redis.module.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 import { AdminModule } from './modules/admin/admin.module.js';
+import { ThemesModule } from './modules/themes/themes.module.js';
 
 @Module({
   imports: [
@@ -21,6 +24,9 @@ import { AdminModule } from './modules/admin/admin.module.js';
     UsersModule,
     AuthModule,
     AdminModule,
+    ScheduleModule.forRoot(),
+    UploadModule,
+    ThemesModule,
   ],
   controllers: [AppController],
   providers: [

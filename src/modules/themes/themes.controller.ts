@@ -1,0 +1,29 @@
+import { Body, Controller, Delete, Get, Param, Post, Put, Req } from "@nestjs/common";
+import type { Request } from "express";
+import { ThemesService } from "./themes.service.js";
+import { CreateThemeDto } from "./themes.dto.js";
+
+@Controller('themes')
+export class ThemesController {
+  constructor(private readonly themesService: ThemesService) {}
+
+  @Get()
+  list(@Req() req: Request) {
+    return this.themesService.list(req.user!.userId);  // 来自 token，不信前端
+  }
+
+  @Post()
+  create(@Req() req: Request, @Body() dto: CreateThemeDto) {
+    return this.themesService.create(req.user!.userId, dto);
+  }
+
+  @Put(':id')
+  update(@Req() req: Request, @Param('id') id: string, @Body() dto: CreateThemeDto) {
+    return this.themesService.update(req.user!.userId, id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Req() req: Request, @Param('id') id: string) {
+    return this.themesService.remove(req.user!.userId, id);
+  }
+}

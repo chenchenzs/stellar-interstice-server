@@ -1,0 +1,106 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service.js';
+import { UploadService } from '../upload/upload.service.js';
+import { CreateThemeDto, UpdateThemeDto } from './themes.dto.js';
+
+export interface ThemeRow {
+  id: string;
+  user_id: string;
+  title: string;
+  background_url: string | null;
+  background_color: string | null;
+  description: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+@Injectable()
+export class ThemesService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly uploadService: UploadService,
+  ) {}
+
+  // 列表：只能查当前用户的主题
+  async list(userId: string) {
+    const res = await this.db.query<ThemeRow>(
+      'SELECT * FROM themes WHERE user_id = $1 ORDER BY created_at DESC',
+      [userId],
+    );
+    return res.rows;
+  }
+
+  async create(userId: string, dto: CreateThemeDto) {
+    const res = await this.db.query<ThemeRow>(
+      `INSERT INTO themes (user_id, title, background_url, background_color, description)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        userId,
+        dto.title,
+        dto.background_url ?? null,
+        dto.background_color ?? null,
+        dto.description ?? null,
+      ],
+    );
+    // 背景图被主题引用 → 标记 used=true，定时任务不会清理
+    if (dto.background_url) {
+      await this.uploadService.markUsed(dto.background_url);
+    }
+    return res.rows[0];
+  }
+
+  async update(userId: string, id: string, dto: UpdateThemeDto) {
+    // 注意：WHERE 同时带 id 和 user_id，防止越权修改别人的主题
+    const existed = await this.db.query<Pick<ThemeRow, 'background_url'>>(
+      'SELECT background_url FROM themes WHERE id = $1 AND user_id = $2',
+      [id, userId],
+    );
+    if (existed.rowCount === 0) {
+      // 不存在 OR 是别人的主题，统一返回 404，不暴露资源是否存在
+      throw new NotFoundException('主题不存在');
+    }
+
+    const res = await this.db.query<ThemeRow>(
+      `UPDATE themes
+       SET title = $1, background_url = $2, background_color = $3, description = $4, updated_at = NOW()
+       WHERE id = $5
+       RETURNING *`,
+      [
+        dto.title ?? null,
+        dto.background_url ?? null,
+        dto.background_color ?? null,
+        dto.description ?? null,
+        id,
+      ],
+    );
+
+    // 换图：新图标记引用，旧图释放（宽限期后由定时任务回收）
+    const oldBg = existed.rows[0].background_url;
+    const newBg = dto.background_url ?? null;
+    if (newBg && newBg !== oldBg) {
+      await this.uploadService.markUsed(newBg);
+      if (oldBg) {
+        await this.uploadService.release(oldBg);
+      }
+    }
+    return res.rows[0];
+  }
+
+  async remove(userId: string, id: string) {
+    const existed = await this.db.query<Pick<ThemeRow, 'background_url'>>(
+      'SELECT background_url FROM themes WHERE id = $1 AND user_id = $2',
+      [id, userId],
+    );
+    if (existed.rowCount === 0) {
+      throw new NotFoundException('主题不存在');
+    }
+
+    await this.db.query('DELETE FROM themes WHERE id = $1', [id]);
+
+    // 不直接删文件，统一释放引用交给定时任务回收
+    if (existed.rows[0].background_url) {
+      await this.uploadService.release(existed.rows[0].background_url);
+    }
+  }
+}
