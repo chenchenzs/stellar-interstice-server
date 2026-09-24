@@ -53,36 +53,42 @@ export class ThemesService {
 
   async update(userId: string, id: string, dto: UpdateThemeDto) {
     // 注意：WHERE 同时带 id 和 user_id，防止越权修改别人的主题
-    const existed = await this.db.query<Pick<ThemeRow, 'background_url'>>(
-      'SELECT background_url FROM themes WHERE id = $1 AND user_id = $2',
+    const existed = await this.db.query<ThemeRow>(
+      'SELECT * FROM themes WHERE id = $1 AND user_id = $2',
       [id, userId],
     );
     if (existed.rowCount === 0) {
       // 不存在 OR 是别人的主题，统一返回 404，不暴露资源是否存在
       throw new NotFoundException('主题不存在');
     }
+    const old = existed.rows[0];
+
+    // 部分更新三态合并：undefined（没传）保留原值；null（显式传）清空；有值则更新
+    const title = dto.title === undefined ? old.title : dto.title;
+    const newBg =
+      dto.background_url === undefined ? old.background_url : dto.background_url;
+    const background_color =
+      dto.background_color === undefined ? old.background_color : dto.background_color;
+    const description =
+      dto.description === undefined ? old.description : dto.description;
 
     const res = await this.db.query<ThemeRow>(
       `UPDATE themes
        SET title = $1, background_url = $2, background_color = $3, description = $4, updated_at = NOW()
-       WHERE id = $5
+       WHERE id = $5 AND user_id = $6
        RETURNING *`,
-      [
-        dto.title ?? null,
-        dto.background_url ?? null,
-        dto.background_color ?? null,
-        dto.description ?? null,
-        id,
-      ],
+      [title, newBg, background_color, description, id, userId],
     );
 
-    // 换图：新图标记引用，旧图释放（宽限期后由定时任务回收）
-    const oldBg = existed.rows[0].background_url;
-    const newBg = dto.background_url ?? null;
-    if (newBg && newBg !== oldBg) {
-      await this.uploadService.markUsed(newBg);
-      if (oldBg) {
-        await this.uploadService.release(oldBg);
+    // 维护背景图引用：只要新旧值不同就要处理
+    // - 换新图：新图 markUsed，旧图 release
+    // - 清空图：旧图 release（否则旧图成为永久孤儿文件）
+    if (newBg !== old.background_url) {
+      if (newBg) {
+        await this.uploadService.markUsed(newBg);
+      }
+      if (old.background_url) {
+        await this.uploadService.release(old.background_url);
       }
     }
     return res.rows[0];

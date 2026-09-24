@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { ThemesService } from "./themes.service.js";
-import { CreateThemeDto } from "./themes.dto.js";
+import { CreateThemeDto, UpdateThemeDto } from "./themes.dto.js";
 
 @Controller('themes')
 export class ThemesController {
@@ -18,7 +18,7 @@ export class ThemesController {
   }
 
   @Put(':id')
-  update(@Req() req: Request, @Param('id') id: string, @Body() dto: CreateThemeDto) {
+  update(@Req() req: Request, @Param('id') id: string, @Body() dto: UpdateThemeDto) {
     return this.themesService.update(req.user!.userId, id, dto);
   }
 
