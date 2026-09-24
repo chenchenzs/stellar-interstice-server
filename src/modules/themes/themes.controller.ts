@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { ThemesService } from "./themes.service.js";
 import { CreateThemeDto } from "./themes.dto.js";
@@ -25,5 +25,11 @@ export class ThemesController {
   @Delete(':id')
   remove(@Req() req: Request, @Param('id') id: string) {
     return this.themesService.remove(req.user!.userId, id);
+  }
+  
+  // 启用主题：同一用户只能有一个启用主题，启用此主题会自动关闭其他
+  @Patch(':id/enable')
+  enable(@Req() req: Request, @Param('id') id: string) {
+    return this.themesService.enable(req.user!.userId, id);
   }
 }

@@ -17,6 +17,11 @@ UPDATE users SET role = 'admin' WHERE id = 1;
 ALTER TABLE users
     ADD COLUMN IF NOT EXISTS preferences JSONB not NULL DEFAULT '{}';
 
+ALTER TABLE themes
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_themes_user_actice_unique ON themes(user_id) where is_active = TRUE;
+
 DROP TABLE uploads;
 
 -- // 主题配置表

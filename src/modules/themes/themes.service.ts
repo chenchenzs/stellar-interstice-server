@@ -11,6 +11,7 @@ export interface ThemeRow {
   background_color: string | null;
   description: string | null;
   created_at: Date;
+  is_active: boolean;
   updated_at: Date;
 }
 
@@ -19,7 +20,7 @@ export class ThemesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly uploadService: UploadService,
-  ) {}
+  ) { }
 
   // 列表：只能查当前用户的主题
   async list(userId: string) {
@@ -101,6 +102,53 @@ export class ThemesService {
     // 不直接删文件，统一释放引用交给定时任务回收
     if (existed.rows[0].background_url) {
       await this.uploadService.release(existed.rows[0].background_url);
+    }
+  }
+
+  
+  /**
+   * 启用指定主题：同一用户只能有一个启用主题
+   * 用事务保证原子性：先把该用户所有主题设为未启用，再把目标设为启用
+   */
+  async enable(userId: string, id: string) {
+    // 启用默认主题：关闭所有自定义主题即可
+    if (id === '0') {
+      await this.db.query(
+        'UPDATE themes SET is_active = FALSE, updated_at = NOW() WHERE user_id = $1',
+        [userId],
+      );
+      return null;
+    }
+
+    // 先确认主题存在且属于当前用户
+    const existed = await this.db.query(
+      'SELECT id FROM themes WHERE id = $1 AND user_id = $2',
+      [id, userId],
+    );
+    if (existed.rowCount === 0) {
+      throw new NotFoundException('主题不存在');
+    }
+
+    const client = await this.db.getClient();
+    try {
+      await client.query('BEGIN');
+      // 1. 把该用户所有主题设为未启用
+      await client.query(
+        'UPDATE themes SET is_active = FALSE, updated_at = NOW() WHERE user_id = $1',
+        [userId],
+      );
+      // 2. 把目标主题设为启用
+      const res = await client.query<ThemeRow>(
+        'UPDATE themes SET is_active = TRUE, updated_at = NOW() WHERE id = $1 RETURNING *',
+        [id],
+      );
+      await client.query('COMMIT');
+      return res.rows[0];
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
     }
   }
 }
