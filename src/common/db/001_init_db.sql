@@ -54,3 +54,27 @@ CREATE TABLE IF NOT EXISTS uploads(
 
 ALTER TABLE uploads
     ADD COLUMN IF NOT EXISTS category VARCHAR(50) NOT NULL DEFAULT 'attachments';
+
+
+CREATE TABLE IF NOT EXISTS daily_tasks(
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    task_date DATE NOT NULL,
+    difficulty VARCHAR(20) NOT NULL,
+    content TEXT NOT NULL,
+    completed_status VARCHAR(20) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- 同一用户下任务日期不允许重复
+    CONSTRAINT daily_tasks_difficulty_check CHECK (difficulty IN ('pain', 'normal', 'hard')),
+    CONSTRAINT daily_tasks_completed_status_check CHECK (completed_status IN ('completed' , 'processing' , 'uncompleted'))
+);
+
+-- 最常用查询：按"用户 + 日期"取当天任务列表，建联合索引
+CREATE INDEX IF NOT EXISTS idx_daily_tasks_user_date 
+    ON daily_tasks(user_id, task_date);
+
+-- 定时任务会按"task_date < 今天 AND status = processing"扫表，单独建索引加速批量更新
+CREATE INDEX IF NOT EXISTS idx_daily_tasks_overdue
+    ON daily_tasks(task_date) WHERE completed_status = 'processing';
+ALTER TABLE daily_tasks ALTER COLUMN completed_status SET DEFAULT 'processing';

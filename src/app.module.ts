@@ -15,6 +15,7 @@ import { RedisModule } from './modules/redis/redis.module.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { ThemesModule } from './modules/themes/themes.module.js';
+import { DailyTasksModule } from './modules/dailyTasks/dailyTasks.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { ThemesModule } from './modules/themes/themes.module.js';
     ScheduleModule.forRoot(),
     UploadModule,
     ThemesModule,
+    DailyTasksModule,
   ],
   controllers: [AppController],
   providers: [
