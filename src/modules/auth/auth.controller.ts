@@ -10,7 +10,6 @@ export class AuthController {
 
   @Public()                       // ← 不加会被全局 AuthGuard 拦成 401
   @Post('register')
-  @HttpCode(200)                  // ← @Post 默认 201，按 {code:200} 判断就得改
   async register(@Body() dto: RegisterDto) {
     const user = await this.authService.register(dto);
     return user;
@@ -18,7 +17,6 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  @HttpCode(200)
   async login(@Body() dto: LoginDto) {
     const data = await this.authService.login(dto);
     return data;
@@ -26,7 +24,6 @@ export class AuthController {
 
   
   @Post('logout')
-  @HttpCode(200)
   async logout(@Req() req: Request) {
     const token = req.headers.authorization?.split(' ')[1];
     await this.authService.logout(token!, req.user!.userId);

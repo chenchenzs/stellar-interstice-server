@@ -23,6 +23,7 @@ ALTER TABLE themes
 CREATE UNIQUE INDEX IF NOT EXISTS idx_themes_user_actice_unique ON themes(user_id) where is_active = TRUE;
 
 DROP TABLE uploads;
+DROP TABLE chat_session;
 
 -- // 主题配置表
 CREATE TABLE IF NOT EXISTS themes (
@@ -78,3 +79,16 @@ CREATE INDEX IF NOT EXISTS idx_daily_tasks_user_date
 CREATE INDEX IF NOT EXISTS idx_daily_tasks_overdue
     ON daily_tasks(task_date) WHERE completed_status = 'processing';
 ALTER TABLE daily_tasks ALTER COLUMN completed_status SET DEFAULT 'processing';
+
+-- 聊天会话表：只存"会话元数据"（归属、标题、时间）
+CREATE TABLE IF NOT EXISTS chat_sessions(
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(100) NOT NULL DEFAULT '新对话',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 会话列表永远按 user_id 过滤 + 最近发言倒序，建联合索引
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_updated
+    ON chat_sessions(user_id, updated_at DESC);

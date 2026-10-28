@@ -16,6 +16,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { AdminModule } from './modules/admin/admin.module.js';
 import { ThemesModule } from './modules/themes/themes.module.js';
 import { DailyTasksModule } from './modules/dailyTasks/dailyTasks.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { DailyTasksModule } from './modules/dailyTasks/dailyTasks.module.js';
     UploadModule,
     ThemesModule,
     DailyTasksModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [
