@@ -9,9 +9,9 @@ import { ConfigService } from '@nestjs/config';
 import { ChatDto, CreateSessionDto } from './chat.dto.js';
 import { DatabaseService } from '../database/database.service.js';
 
-// yuki 返回的数据形状：{ "reply": "【闲聊】你说的是：你好" }
+// yuki 返回的数据形状：{ "content": "...", "intent": "chat", "nodes": [...], ... }
 export interface YukiChatResult {
-  reply: string;
+  content: string;
 }
 
 // 会话元数据行（pg 驱动默认把 BIGINT 解析为 string）
@@ -23,7 +23,27 @@ export interface ChatSessionRow {
   updated_at: Date;
 }
 
+// 历史消息
+export interface ChatMessageRow {
+  id: string;
+  session_id: string;
+  role: 'user' | 'ai';
+  content: string;
+  created_at: Date;
+}
+
+
+// 游标分页结果：nextCursor 是本页最老消息的 id，作为下一次请求的 before
+export interface PaginatedMessages {
+  list: ChatMessageRow[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+
+
 const CHAT_TIMEOUT_MS = 30_000;
+const DEFAULT_PAGE_SIZE = 10;
 
 @Injectable()
 export class ChatService {
@@ -31,7 +51,7 @@ export class ChatService {
   private readonly baseUrl: string;
 
   // ConfigService 由全局 ConfigModule 提供，注入即可读环境变量
- constructor(
+  constructor(
     private readonly configService: ConfigService,
     private readonly db: DatabaseService,
   ) {
@@ -42,10 +62,46 @@ export class ChatService {
     ).replace(/\/+$/, '');
   }
 
+
+  // 一轮对话成对落库：user + ai 两条消息与会话 updated_at 在同一事务里提交，
+  // 任何一步失败都 ROLLBACK，不会出现“只有用户消息没有回复”的残缺记录
+  private async saveMessageTurn(
+    threadId: number,
+    userMessage: string,
+    aiReply: string,
+  ): Promise<void> {
+    const client = await this.db.getClient();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO chat_messages (session_id, role, content)
+         VALUES ($1, 'user', $2)`,
+        [threadId, userMessage],
+      );
+      await client.query(
+        `INSERT INTO chat_messages (session_id, role, content)
+         VALUES ($1, 'ai', $2)`,
+        [threadId, aiReply],
+      );
+      // 联动刷新会话时间，列表的 updated_at 排序才有意义
+      await client.query(
+        'UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1',
+        [threadId],
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      this.logger.error(`聊天记录落库失败: ${err}`);
+    } finally {
+      client.release(); // 连接必须归还连接池，否则池会被耗尽
+    }
+  }
+
+
   async chat(dto: ChatDto, userId: string): Promise<YukiChatResult> {
-    // 校验会话存在且属于当前用户：查不到统一 404，不暴露会话是否存在（防越权）
+    // 校验会话存在、属于当前用户且未被删除：查不到统一 404，不暴露会话是否存在（防越权）
     const existed = await this.db.query(
-      'SELECT id FROM chat_sessions WHERE id = $1 AND user_id = $2',
+      'SELECT id FROM chat_sessions WHERE id = $1 AND user_id = $2 AND is_deleted = FALSE',
       [dto.threadId, userId],
     );
     if (existed.rowCount === 0) {
@@ -59,7 +115,7 @@ export class ChatService {
       const res = await fetch(`${this.baseUrl}/yuki/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-         // thread_id 传给 LangGraph 作为 Checkpointer 的记忆隔离键（BIGSERIAL 转字符串）
+        // thread_id 传给 LangGraph 作为 Checkpointer 的记忆隔离键（BIGSERIAL 转字符串）
         body: JSON.stringify({
           message: dto.message,
           thread_id: String(dto.threadId),
@@ -76,15 +132,12 @@ export class ChatService {
       }
 
       const result = (await res.json()) as YukiChatResult;
-      // 聊天成功后刷新会话时间，让列表按最近发言排序；失败只记日志，不影响主结果
-      try {
-        await this.db.query(
-          'UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1',
-          [dto.threadId],
-        );
-      } catch (err) {
-        this.logger.error(`刷新会话时间失败: ${err}`);
+      // 运行时校验：as 断言不做运行时检查，yuki 字段漂移或空回复时直接 502，
+      // 避免 undefined 被 pg 绑定成 NULL 触发非空约束、静默丢一条历史记录
+      if (typeof result.content !== 'string' || result.content.length === 0) {
+        throw new BadGatewayException('聊天服务响应异常，请稍后再试');
       }
+      await this.saveMessageTurn(dto.threadId, dto.message, result.content);
       return result;
     } catch (err) {
       // 自己刚抛的 BadGateway 要原样透传，不能被下面的网络错误分支吞掉
@@ -101,36 +154,70 @@ export class ChatService {
     }
   }
 
-  
+  // 游标分页拉历史：先做归属校验防水平越权；不传 before 拿最新一页，
+  // 传 before 则取“比该 id 更老”的一页。SQL 按 DESC 取页，返回前 reverse 成时间正序
+  async listMessages(
+    threadId: number,
+    userId: string,
+    before?: number,
+    limit: number = DEFAULT_PAGE_SIZE,
+  ): Promise<PaginatedMessages> {
+    const existed = await this.db.query(
+      'SELECT id FROM chat_sessions WHERE id = $1 AND user_id = $2 AND is_deleted = FALSE',
+      [threadId, userId],
+    );
+    if (existed.rowCount === 0) {
+      throw new NotFoundException('会话不存在');
+    }
+    // 多查 1 条：拿到 limit+1 条说明还有更早的消息，避免额外 COUNT 查询
+    const res = await this.db.query<ChatMessageRow>(
+      `SELECT id, session_id, role, content, created_at
+       FROM chat_messages 
+       WHERE session_id = $1 AND ($2::bigint IS NULL OR id < $2)
+       ORDER BY id DESC
+       LIMIT $3`,
+      [threadId, before ?? null, limit + 1],
+    );
+
+    const hasMore = res.rows.length > limit;
+    // 截掉多查的那 1 条，再反转为时间正序，前端可直接渲染
+    const list = res.rows.slice(0, limit).reverse();
+    // 本页最老消息的 id（reverse 后的第一条）即下一页游标
+    const nextCursor = list.length > 0 ? list[0].id : null;
+    return { list, hasMore, nextCursor };
+  }
+
   // 创建会话：数据库自增 id 即 thread_id，前端拿它发起后续聊天
   async createSession(userId: string, dto: CreateSessionDto): Promise<ChatSessionRow> {
     const title = dto.title?.trim() || '新对话';
     const res = await this.db.query<ChatSessionRow>(
       `INSERT INTO chat_sessions (user_id, title)
        VALUES ($1, $2)
-       RETURNING *`,
+       RETURNING id, user_id, title, created_at, updated_at`,
       [userId, title],
     );
     return res.rows[0];
   }
 
-
-  // 当前用户的会话列表（永远带 user_id 过滤，按最近发言倒序）
+  // 当前用户的会话列表（永远带 user_id 过滤 + 排除已逻辑删除，按最近发言倒序）
   async listSessions(userId: string): Promise<ChatSessionRow[]> {
     const res = await this.db.query<ChatSessionRow>(
       `SELECT id, title, created_at, updated_at
        FROM chat_sessions
-       WHERE user_id = $1
+       WHERE user_id = $1 AND is_deleted = FALSE
        ORDER BY updated_at DESC, id DESC`,
       [userId],
     );
     return res.rows;
   }
 
-    // 删除会话：SQL 带 user_id 过滤防越权；删不到（不存在或不属于自己）统一 404
+  // 逻辑删除：只置 is_deleted 标记不物理删行；SQL 带 user_id 过滤防越权，
+  // 已删除/不存在/不属于自己都匹配不到，统一 404
   async deleteSession(threadId: number, userId: string): Promise<void> {
     const res = await this.db.query(
-      'DELETE FROM chat_sessions WHERE id = $1 AND user_id = $2',
+      `UPDATE chat_sessions
+       SET is_deleted = TRUE
+       WHERE id = $1 AND user_id = $2 AND is_deleted = FALSE`,
       [threadId, userId],
     );
     if (res.rowCount === 0) {

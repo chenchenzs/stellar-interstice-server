@@ -21,3 +21,18 @@ export class CreateSessionDto {
   @MaxLength(100)
   title?: string;
 }
+
+// 历史消息游标分页：before=已加载消息中最老一条的 id，不传表示首屏（拿最新一页）
+export class ListMessagesDto {
+  @IsOptional()
+  @IsInt({ message: '分页参数无效' })
+  @Min(1, { message: '分页参数无效' })
+  @Max(Number.MAX_SAFE_INTEGER, { message: '分页参数无效' })
+  before?: number;
+
+  @IsOptional()
+  @IsInt({ message: '分页参数无效' })
+  @Min(1, { message: '分页参数无效' })
+  @Max(50, { message: '每页最多 50 条' })
+  limit?: number;
+}

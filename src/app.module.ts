@@ -17,6 +17,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
 import { ThemesModule } from './modules/themes/themes.module.js';
 import { DailyTasksModule } from './modules/dailyTasks/dailyTasks.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
+import { EchoesModule } from './modules/echoes/echoes.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { ChatModule } from './modules/chat/chat.module.js';
     ThemesModule,
     DailyTasksModule,
     ChatModule,
+    EchoesModule,
   ],
   controllers: [AppController],
   providers: [

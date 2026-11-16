@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { ChatService } from './chat.service.js';
-import { ChatDto, CreateSessionDto } from './chat.dto.js';
+import { ChatDto, CreateSessionDto, ListMessagesDto } from './chat.dto.js';
 
 @Controller('chat')
 export class ChatController {
@@ -25,7 +25,18 @@ export class ChatController {
     return this.chatService.listSessions(req.user!.userId);
   }
 
-    // 删除会话：只能删自己的；id 非数字也统一 404，不暴露参数类型
+   // 某个会话的历史消息（游标分页，时间正序）；归属校验在 service 里，越权统一 404
+  @Get('sessions/:id/messages')
+  listMessages(
+    @Req() req: Request,
+    @Param('id', new ParseIntPipe({ exceptionFactory: () => new NotFoundException('会话不存在') }))
+    id: number,
+    @Query() query: ListMessagesDto,
+  ) {
+    return this.chatService.listMessages(id, req.user!.userId, query.before, query.limit);
+  }
+
+  // 删除会话：只能删自己的；id 非数字也统一 404，不暴露参数类型
   @Delete('sessions/:id')
   async deleteSession(
     @Req() req: Request,
