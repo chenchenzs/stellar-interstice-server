@@ -1,62 +1,52 @@
-# compiled output
-/dist
-/node_modules
-/build
+# Dependencies
+**/node_modules/
+**/.venv/
+**/venv/
 
-# TypeScript build cache
-*.tsbuildinfo
+# Build output and caches
+**/dist/
+**/build/
+**/coverage/
+**/.nyc_output/
+**/*.tsbuildinfo
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.uv_cache/
 
-# Logs
-logs
-*.log
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
+# Environment files and secrets
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
 
-# OS
-.DS_Store
-
-# Tests
-/coverage
-/.nyc_output
-
-# IDEs and editors
-/.idea
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
-
-# IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
-
-# temp directory
-.temp
-.tmp
-
-# Runtime data
-pids
+# Logs and temporary files
+**/*.log
+**/logs/
+**/.temp/
+**/.tmp/
+**/tmp/
+**/temp/
 *.pid
-*.seed
 *.pid.lock
+*.seed
 
-# 上传文件 uploads/*
-uploads/*
+# Runtime uploads
+apps/server/uploads/*
+!apps/server/uploads/.gitkeep
 
-# Diagnostic reports (https://nodejs.org/api/report.html)
+# OS and editor files
+.DS_Store
+Thumbs.db
+**/.idea/
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/tasks.json
+!**/.vscode/launch.json
+!**/.vscode/extensions.json
+
+# Diagnostic reports
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
