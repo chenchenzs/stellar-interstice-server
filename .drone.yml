@@ -13,7 +13,7 @@ concurrency:
 steps:
   # 1. NestJS 独立构建和推送
   - name: server-build-push
-    image: chenchenzs/drone-ci:backend
+    image: node:22-bookworm
     pull: if-not-exists
     environment:
       DOCKER_USERNAME:
@@ -21,16 +21,21 @@ steps:
       DOCKER_PASSWORD:
         from_secret: docker_password
     commands:
+      - apt-get update
+      - apt-get install -y --no-install-recommends docker.io
       - bash script/build.sh server
 
   # 2. FastAPI 独立构建和推送
   - name: yuki-build-push
-    image: chenchenzs/drone-ci:backend
+    image: python:3.14-slim
     pull: if-not-exists
     environment:
       DOCKER_USERNAME:
         from_secret: docker_username
       DOCKER_PASSWORD:
         from_secret: docker_password
+      UV_LINK_MODE: copy
     commands:
+      - apt-get update
+      - apt-get install -y --no-install-recommends docker.io
       - bash script/build.sh yuki
