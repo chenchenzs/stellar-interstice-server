@@ -17,7 +17,8 @@ steps:
   - name: server-build
     image: node:22-bookworm
     pull: if-not-exists
-    COREPACK_HOME: /pnpm-store/corepack
+    environment:
+      COREPACK_HOME: /pnpm-store/corepack
     commands:
       - date "+Node 检查开始：%F %T"
       - node --version
