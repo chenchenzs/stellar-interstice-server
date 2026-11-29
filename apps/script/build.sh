@@ -1,4 +1,3 @@
-```bash
 #!/bin/bash
 set -e
 
@@ -243,4 +242,3 @@ case "$STEP" in
     ;;
 
 esac
-```
