@@ -1,0 +1,27 @@
+kind: pipeline
+type: docker
+name: ci
+
+trigger:
+  event:
+    - push
+    - pull_request
+
+steps:
+  - name: build-server
+    image: node:22-bookworm
+    commands:
+      - cd apps/server
+      - corepack enable
+      - corepack prepare pnpm@12.21.0 --activate
+      - pnpm install --frozen-lockfile
+      - pnpm run build
+
+  - name: check-yuki
+    image: python:3.14-slim
+    commands:
+      - python -m pip install --no-cache-dir uv==0.9.5
+      - cd apps/yuki
+      - uv sync --frozen
+      - uv run python -m compileall -q main.py src
+      - uv run python -c "import main; assert main.app.title == 'Stellar Yuki API'"
