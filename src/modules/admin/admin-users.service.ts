@@ -13,7 +13,7 @@ export class AdminUsersService {
   ) { }
 
   async users(query: AdminUsersQueryDto) {
-    const { username, role, pageNum, pageSize } = query;
+    const { username, email, role, is_active, pageNum, pageSize } = query;
     const offset = (pageNum - 1) * pageSize;
 
     // 构建查询条件
@@ -29,9 +29,21 @@ export class AdminUsersService {
       params.push('%' + username + '%');
     }
 
+    // 邮箱：和 username 一样走 ILIKE 模糊匹配；email 列为 NULL 的行天然不匹配
+    if (email) {
+      conditions.push('email ILIKE $' + (params.length + 1));
+      params.push('%' + email + '%');
+    }
+
     if (role) {
       conditions.push('role = $' + (params.length + 1));
       params.push(role);
+    }
+
+    // 状态：必须用 !== undefined 判断，false 是合法筛选值，写 if (is_active) 会漏掉"查禁用"
+    if (is_active !== undefined) {
+      conditions.push('is_active = $' + (params.length + 1));
+      params.push(is_active);
     }
 
     const whereClause = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
@@ -69,7 +81,7 @@ export class AdminUsersService {
   }
 
   // 启用/禁用账号
-  async updateStatus(id: string, isActive: boolean) {
+  async updateStatus(id: string, is_active: boolean) {
     // 先查目标账号：不存在 → 404；管理员账号 → 403（防止绕过列表直接调接口）
     const found = await this.db.query<Pick<AdminUserRow, 'id' | 'role'>>(
       'SELECT id, role FROM users WHERE id = $1',
@@ -88,10 +100,10 @@ export class AdminUsersService {
       WHERE id = $2
       RETURNING id, username, email, role, is_active, created_at, updated_at
     `;
-    const result = await this.db.query<AdminUserRow>(sql, [isActive, id]);
+    const result = await this.db.query<AdminUserRow>(sql, [is_active, id]);
 
     // 禁用时立即踢掉该用户的在线会话，旧 token 随之失效（鉴权守卫只认 Redis 会话）
-    if (!isActive) {
+    if (!is_active) {
       const oldToken = await this.redis.get(`user:token:${id}`);
       if (oldToken) {
         await this.redis.del(`sess:${oldToken}`);

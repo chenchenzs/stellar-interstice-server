@@ -22,6 +22,6 @@ export class AdminUsersController {
     @Param('id') id: string,
     @Body() dto: UpdateUserStatusDto,
   ) {
-    return this.adminUsersService.updateStatus(id, dto.isActive);
+    return this.adminUsersService.updateStatus(id, dto.is_active);
   }
 }
