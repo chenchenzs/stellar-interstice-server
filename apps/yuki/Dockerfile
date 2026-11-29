@@ -4,7 +4,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_HTTP_TIMEOUT=300 \
     UV_HTTP_RETRIES=5 \
-    UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
 WORKDIR /app
@@ -27,8 +26,7 @@ RUN --mount=type=cache,id=stellar-yuki-uv,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
 # 创建普通运行用户
-RUN useradd --create-home --uid 10001 app \
-    && chown -R app:app /app
+RUN useradd --create-home --uid 10001 app
 
 USER app
 
