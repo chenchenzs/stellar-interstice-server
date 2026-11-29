@@ -1,48 +1,36 @@
-
 kind: pipeline
 type: docker
-name: ci
-
-steps:
-  # NestJS 构建检查
-  - name: build-server
-    image: node:22-bookworm
-    environment:
-      TZ: Asia/Shanghai
-    commands:
-      - date "+开始 NestJS CI：%F %T"
-      - cd apps/server
-      - node --version
-      - corepack enable
-      - corepack prepare pnpm@12.21.0 --activate
-      - pnpm --version
-      - date "+开始安装 NestJS 依赖：%F %T"
-      - pnpm install --frozen-lockfile
-      - date "+开始构建 NestJS：%F %T"
-      - pnpm run build
-      - test -f dist/main.js
-      - date "+NestJS CI 完成：%F %T"
-
-  # FastAPI 检查
-  - name: check-yuki
-    image: python:3.14-slim
-    environment:
-      TZ: Asia/Shanghai
-    commands:
-      - date "+开始 FastAPI CI：%F %T"
-      - python --version
-      - python -m pip install --no-cache-dir uv==0.9.5
-      - uv --version
-      - cd apps/yuki
-      - date "+开始安装 FastAPI 依赖：%F %T"
-      - uv sync --frozen
-      - date "+开始检查 Python 语法：%F %T"
-      - uv run python -m compileall -q main.py src
-      - date "+开始检查 FastAPI 应用：%F %T"
-      - uv run python -c "import main; assert main.app.title == 'Stellar Yuki API'"
-      - date "+FastAPI CI 完成：%F %T"
+name: stellar-backend-ci
 
 trigger:
   event:
     - push
     - pull_request
+
+concurrency:
+  limit: 1
+
+steps:
+  # 1. NestJS 独立构建和推送
+  - name: server-build-push
+    image: chenchenzs/drone-ci:backend
+    pull: if-not-exists
+    environment:
+      DOCKER_USERNAME:
+        from_secret: docker_username
+      DOCKER_PASSWORD:
+        from_secret: docker_password
+    commands:
+      - bash script/build.sh server
+
+  # 2. FastAPI 独立构建和推送
+  - name: yuki-build-push
+    image: chenchenzs/drone-ci:backend
+    pull: if-not-exists
+    environment:
+      DOCKER_USERNAME:
+        from_secret: docker_username
+      DOCKER_PASSWORD:
+        from_secret: docker_password
+    commands:
+      - bash script/build.sh yuki
