@@ -11,9 +11,6 @@ BUILD_YUKI="yuki"
 BUILD="${BUILD:-$BUILD_ALL}"
 STEP="${1:-}"
 
-PNPM_VERSION="12.21.0"
-UV_VERSION="0.9.5"
-
 # Docker Hub 镜像
 SERVER_IMAGE="chenchenzs/stellar-server:latest"
 YUKI_IMAGE="chenchenzs/stellar-server-yuki:latest"
@@ -54,11 +51,13 @@ run_task() {
   date "+结束 ${name}：%F %T"
 }
 
-# 检查 Docker CLI
+# ==========================================
+# 4. Docker 检查
+# ==========================================
 check_docker() {
   if ! command -v docker >/dev/null 2>&1; then
-    echo "错误：当前镜像没有安装 Docker CLI"
-    exit 1
+    echo "错误：当前 CI 镜像没有安装 Docker CLI"
+    return 1
   fi
 
   docker --version
@@ -66,12 +65,12 @@ check_docker() {
   if ! docker info >/dev/null 2>&1; then
     echo "错误：无法连接 Docker Daemon"
     echo "请检查 Drone Runner 是否挂载了 Docker Socket"
-    exit 1
+    return 1
   fi
 }
 
 # ==========================================
-# 4. Docker 镜像构建与推送
+# 5. Docker 镜像构建与推送
 # ==========================================
 docker_build_push() {
   local image="$1"
@@ -89,6 +88,9 @@ docker_build_push() {
     echo "当前事件或分支不发布镜像，跳过 Docker 构建和推送"
     return 0
   fi
+
+  # 只有需要发布镜像时才检查 Docker
+  check_docker
 
   # 检查 Docker Hub 凭据
   if [[ -z "${DOCKER_USERNAME:-}" || -z "${DOCKER_PASSWORD:-}" ]]; then
@@ -108,7 +110,23 @@ docker_build_push() {
   docker_config_dir="$(mktemp -d "${TMPDIR:-/tmp}/docker-config.XXXXXX")"
   chmod 700 "$docker_config_dir"
 
+  # 保存原来的 Docker 配置
+  local old_docker_config="${DOCKER_CONFIG:-}"
   export DOCKER_CONFIG="$docker_config_dir"
+
+  # 无论成功或失败，都清理临时凭据
+  cleanup_docker_config() {
+    docker logout >/dev/null 2>&1 || true
+    rm -rf -- "$docker_config_dir"
+
+    if [[ -n "$old_docker_config" ]]; then
+      export DOCKER_CONFIG="$old_docker_config"
+    else
+      unset DOCKER_CONFIG
+    fi
+  }
+
+  trap cleanup_docker_config EXIT
 
   echo "开始发布 ${name} 镜像"
   echo "Latest 标签：$image"
@@ -134,41 +152,12 @@ docker_build_push() {
   run_task "${name} Docker Push Latest" \
     docker push "$image"
 
-  # 清理 Docker 凭据
-  docker logout || true
-  rm -rf -- "$docker_config_dir"
-  unset DOCKER_CONFIG
-
   echo "========== ${name} 镜像推送成功 =========="
   echo "Commit 镜像：$commit_image"
 }
 
 # ==========================================
-# 5. Node / pnpm 初始化
-# ==========================================
-init_node() {
-  node --version
-
-  corepack enable
-  corepack prepare "pnpm@${PNPM_VERSION}" --activate
-
-  pnpm --version
-}
-
-# ==========================================
-# 6. Python / uv 初始化
-# ==========================================
-init_python() {
-  python --version
-
-  run_task "安装 uv" \
-    python -m pip install --no-cache-dir "uv==${UV_VERSION}"
-
-  uv --version
-}
-
-# ==========================================
-# 7. 根据 STEP 执行任务
+# 6. 根据 STEP 执行任务
 # ==========================================
 case "$STEP" in
 
@@ -179,10 +168,10 @@ case "$STEP" in
     if [[ "$BUILD" == "$BUILD_ALL" || "$BUILD" == "$BUILD_SERVER" ]]; then
       echo "开始 NestJS 项目构建"
 
-      init_node
-      check_docker
-
       cd apps/server
+
+      node --version
+      pnpm --version
 
       run_task "NestJS 依赖安装" \
         pnpm install --frozen-lockfile
@@ -213,10 +202,10 @@ case "$STEP" in
     if [[ "$BUILD" == "$BUILD_ALL" || "$BUILD" == "$BUILD_YUKI" ]]; then
       echo "开始 FastAPI 项目构建"
 
-      init_python
-      check_docker
-
       cd apps/yuki
+
+      python --version
+      uv --version
 
       run_task "FastAPI 依赖安装" \
         uv sync --frozen

@@ -21,9 +21,13 @@ steps:
       DOCKER_PASSWORD:
         from_secret: docker_password
     commands:
-      - apt-get update
-      - apt-get install -y --no-install-recommends docker.io
-      - bash script/build.sh server
+      - echo "===== NestJS CI Started ====="
+      - node --version
+      - corepack enable
+      - corepack prepare pnpm@12.21.0 --activate
+      - pnpm --version
+      - docker --version
+      - bash apps/script/build.sh server
 
   # 2. FastAPI 独立构建和推送
   - name: yuki-build-push
@@ -36,6 +40,9 @@ steps:
         from_secret: docker_password
       UV_LINK_MODE: copy
     commands:
-      - apt-get update
-      - apt-get install -y --no-install-recommends docker.io
-      - bash script/build.sh yuki
+      - echo "===== FastAPI CI Started ====="
+      - python --version
+      - python -m pip install --no-cache-dir uv==0.9.5
+      - uv --version
+      - docker --version
+      - bash apps/script/build.sh yuki
