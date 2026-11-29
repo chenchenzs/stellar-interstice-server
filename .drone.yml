@@ -1,3 +1,4 @@
+
 kind: pipeline
 type: docker
 name: stellar-backend-ci
@@ -6,43 +7,57 @@ trigger:
   event:
     - push
     - pull_request
+    - custom
 
 concurrency:
   limit: 1
 
 steps:
-  # 1. NestJS 独立构建和推送
-  - name: server-build-push
+  # 1. NestJS 代码构建
+  - name: server-build
     image: node:22-bookworm
     pull: if-not-exists
-    environment:
-      DOCKER_USERNAME:
-        from_secret: docker_username
-      DOCKER_PASSWORD:
-        from_secret: docker_password
     commands:
-      - echo "===== NestJS CI Started ====="
       - node --version
       - corepack enable
       - corepack prepare pnpm@12.21.0 --activate
       - pnpm --version
-      - docker --version
-      - bash apps/script/build.sh server
+      - sh apps/script/build.sh server
 
-  # 2. FastAPI 独立构建和推送
-  - name: yuki-build-push
+  # 2. FastAPI 代码检查
+  - name: yuki-check
     image: python:3.14-slim
+    pull: if-not-exists
+    environment:
+      UV_LINK_MODE: copy
+    commands:
+      - python --version
+      - python -m pip install --no-cache-dir uv==0.9.5
+      - uv --version
+      - sh apps/script/build.sh yuki
+
+  # 3. NestJS Docker 镜像构建和推送
+  - name: server-image
+    image: docker:29-cli
     pull: if-not-exists
     environment:
       DOCKER_USERNAME:
         from_secret: docker_username
       DOCKER_PASSWORD:
         from_secret: docker_password
-      UV_LINK_MODE: copy
     commands:
-      - echo "===== FastAPI CI Started ====="
-      - python --version
-      - python -m pip install --no-cache-dir uv==0.9.5
-      - uv --version
       - docker --version
-      - bash apps/script/build.sh yuki
+      - sh apps/script/build.sh server-image
+
+  # 4. FastAPI Docker 镜像构建和推送
+  - name: yuki-image
+    image: docker:29-cli
+    pull: if-not-exists
+    environment:
+      DOCKER_USERNAME:
+        from_secret: docker_username
+      DOCKER_PASSWORD:
+        from_secret: docker_password
+    commands:
+      - docker --version
+      - sh apps/script/build.sh yuki-image
