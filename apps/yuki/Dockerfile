@@ -16,13 +16,15 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /uvx /bin/
 COPY pyproject.toml uv.lock README.md ./
 
 # 先安装第三方依赖，不安装当前项目
-RUN uv sync --frozen --no-dev --no-install-project
+RUN --mount=type=cache,id=stellar-yuki-uv,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 
 # 复制业务代码
 COPY . .
 
 # 安装当前项目
-RUN uv sync --frozen --no-dev
+RUN --mount=type=cache,id=stellar-yuki-uv,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
 
 # 创建普通运行用户
 RUN useradd --create-home --uid 10001 app \

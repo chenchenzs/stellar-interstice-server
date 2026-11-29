@@ -17,6 +17,7 @@ steps:
   - name: server-build
     image: node:22-bookworm
     pull: if-not-exists
+    COREPACK_HOME: /pnpm-store/corepack
     commands:
       - date "+Node 检查开始：%F %T"
       - node --version
@@ -39,6 +40,7 @@ steps:
       UV_LINK_MODE: copy
       UV_CACHE_DIR: /uv-cache/uv
       PIP_CACHE_DIR: /uv-cache/pip
+      UV_DEFAULT_INDEX: https://pypi.tuna.tsinghua.edu.cn/simple
     commands:
       - python --version
       - python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple uv==0.9.5
