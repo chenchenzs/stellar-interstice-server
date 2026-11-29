@@ -18,18 +18,25 @@ steps:
     image: node:22-bookworm
     pull: if-not-exists
     commands:
+      - date "+Node 检查开始：%F %T"
       - node --version
+      - date "+Corepack 初始化开始：%F %T"
       - corepack enable
+      - date "+pnpm 激活开始：%F %T"
       - corepack prepare pnpm@12.21.0 --activate
+      - date "+pnpm 版本检查开始：%F %T"
       - pnpm --version
+      - pnpm config set store-dir /pnpm-store
+      - date "+NestJS 构建开始：%F %T"
       - sh apps/script/build.sh server
-
+      - date "+NestJS 构建步骤结束：%F %T"
   # 2. FastAPI 代码检查
-  - name: yuki-check
+  - name: yuki-build
     image: python:3.14-slim
     pull: if-not-exists
     environment:
       UV_LINK_MODE: copy
+      UV_CACHE_DIR: /uv-cache
     commands:
       - python --version
       - python -m pip install --no-cache-dir uv==0.9.5
@@ -37,7 +44,7 @@ steps:
       - sh apps/script/build.sh yuki
 
   # 3. NestJS Docker 镜像构建和推送
-  - name: server-image
+  - name: server-image-push
     image: docker:29-cli
     pull: if-not-exists
     environment:
@@ -50,7 +57,7 @@ steps:
       - sh apps/script/build.sh server-image
 
   # 4. FastAPI Docker 镜像构建和推送
-  - name: yuki-image
+  - name: yuki-image-push
     image: docker:29-cli
     pull: if-not-exists
     environment:
