@@ -7,7 +7,7 @@ Monorepo for Stellar backend services.
 | Project | Stack | Location |
 | --- | --- | --- |
 | Stellar Server | NestJS / TypeScript | `apps/server` |
-| Stellar Yuki | FastAPI / Python | `apps/stellar-yuki` |
+| Stellar Yuki | FastAPI / Python | `apps/yuki` |
 
 Each service has its own dependencies, lockfile, environment, and deployment lifecycle.
 
@@ -24,7 +24,7 @@ Use the scripts in `apps/server/package.json` for build, lint, and tests.
 ## Stellar Yuki
 
 ```bash
-cd apps/stellar-yuki
+cd apps/yuki
 uv sync
 uv run uvicorn main:app --reload --port 3034
 ```
@@ -37,5 +37,5 @@ Python requirements: 3.14+ and `uv`. Configure each service using its local envi
 .
 └── apps/
     ├── server/         # NestJS service
-    └── stellar-yuki/   # FastAPI service
+    └── yuki/           # FastAPI service
 ```
