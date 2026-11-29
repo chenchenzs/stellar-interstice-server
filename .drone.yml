@@ -25,4 +25,3 @@ steps:
       - uv sync --frozen
       - uv run python -m compileall -q main.py src
       - uv run python -c "import main; assert main.app.title == 'Stellar Yuki API'"
-
