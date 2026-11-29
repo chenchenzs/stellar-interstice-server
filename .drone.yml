@@ -27,6 +27,7 @@ steps:
       - date "+pnpm 版本检查开始：%F %T"
       - pnpm --version
       - pnpm config set store-dir /pnpm-store
+      - pnpm config set registry https://registry.npmmirror.com
       - date "+NestJS 构建开始：%F %T"
       - sh apps/script/build.sh server
       - date "+NestJS 构建步骤结束：%F %T"
@@ -36,10 +37,11 @@ steps:
     pull: if-not-exists
     environment:
       UV_LINK_MODE: copy
-      UV_CACHE_DIR: /uv-cache
+      UV_CACHE_DIR: /uv-cache/uv
+      PIP_CACHE_DIR: /uv-cache/pip
     commands:
       - python --version
-      - python -m pip install --no-cache-dir uv==0.9.5
+      - python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple uv==0.9.5
       - uv --version
       - sh apps/script/build.sh yuki
 
