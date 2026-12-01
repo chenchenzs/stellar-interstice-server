@@ -12,7 +12,7 @@ BUILD_YUKI="yuki"
 BUILD="${BUILD:-$BUILD_ALL}"
 STEP="${1:-}"
 
-SERVER_IMAGE="chenchenzs/stellar-server:latest"
+SERVER_IMAGE="chenchenzs/stellar-server-web:latest"
 YUKI_IMAGE="chenchenzs/stellar-server-yuki:latest"
 
 # ==========================================
